@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Converting Memoization to Tabulation</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --text: #1f2328; --muted: #59636e; --line: #d1d9e0;
+    --code: #f4f6f8; --accent: #0b6e4f; --mark: #d8f3e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181d; --text: #e3e7eb; --muted: #9aa5b1; --line: #343c46;
+      --code: #1d232a; --accent: #5fd0a5; --mark: #1d4536;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; padding: 40px 20px 80px; max-width: 860px;
+    background: var(--bg); color: var(--text);
+    font: 17px/1.65 system-ui, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 12px; }
+  h2 { font-size: 1.4rem; margin: 52px 0 12px; }
+  h3 { font-size: 1.1rem; margin: 32px 0 8px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+  code, pre { font-family: Consolas, Menlo, monospace; }
+  code { background: var(--code); padding: 2px 5px; border-radius: 4px; font-size: .9em; }
+  pre {
+    background: var(--code); border: 1px solid var(--line); border-radius: 6px;
+    padding: 14px 16px; margin: 12px 0; overflow-x: auto; font-size: 14px; line-height: 1.55;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .rule { font-weight: 600; color: var(--accent); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair > div { min-width: 0; }
+  .pair p { margin: 0; font-weight: 600; }
+  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--code); }
+  .grid td, .grid th { text-align: center; font-variant-numeric: tabular-nums; }
+  .grid th:first-child { text-align: left; white-space: nowrap; }
+  .grid .hit { background: var(--mark); font-weight: 700; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+
+<h1>Converting Memoization to Tabulation</h1>
+<p>If you can write the recursive DP, you can write the loop version by following the same six steps each time.</p>
+<p class="muted">Work in progress. More examples will be added as I come across them.</p>
+
+<h2>The idea</h2>
+<p>Both versions fill the same table with the same formula. The only difference is who picks the order:</p>
+<ul>
+  <li><strong>Memoization (top-down):</strong> recursion picks it. When a value is missing, the function goes and computes it.</li>
+  <li><strong>Tabulation (bottom-up):</strong> you pick it. Every value a cell needs must already be in the table when you reach that cell.</li>
+</ul>
+<p>So most of the conversion is copying. The step that needs thought is the loop order.</p>
+
+<h2>The example: 0/1 knapsack</h2>
+<p>There are <code>n</code> items, each with a weight and a value, and a bag that can hold weight <code>W</code>. Each item can be taken at most once. Find the largest total value that fits.</p>
+<p>Let <code>f(i, w)</code> be the best value using items <code>i</code> to <code>n-1</code> with <code>w</code> capacity left. For each item, either skip it or take it.</p>
+<pre><code>int f(int i, int w) {
+    if (i == n) return 0;                       // no items left
+    if (memo[i][w] != -1) return memo[i][w];
+
+    int best = f(i + 1, w);                     // skip item i
+    if (wt[i] &lt;= w)                             // take item i, if it fits
+        best = max(best, val[i] + f(i + 1, w - wt[i]));
+
+    return memo[i][w] = best;
+}
+
+// answer: f(0, W)</code></pre>
+
+<h2>The six steps</h2>
+
+<h3>1. Find the state</h3>
+<p>Look at the parameters that change between recursive calls. Here they are <code>i</code> and <code>w</code>, so the table is <code>dp[i][w]</code>.</p>
+<p class="rule">Each changing parameter becomes one dimension.</p>
+<p>Things that stay the same in every call, such as <code>wt</code> and <code>val</code>, are not part of the state.</p>
+
+<h3>2. Set the table size</h3>
+<p>Write down every value each parameter can take, including the ones that only reach a base case.</p>
+<ul>
+  <li><code>i</code> goes from <code>0</code> to <code>n</code>, which is <code>n + 1</code> values.</li>
+  <li><code>w</code> goes from <code>0</code> to <code>W</code>, which is <code>W + 1</code> values.</li>
+</ul>
+<pre><code>vector&lt;vector&lt;int&gt;&gt; dp(n + 1, vector&lt;int&gt;(W + 1, 0));</code></pre>
+<p>This also gives you the complexity. Space is the number of cells. Time is the number of cells multiplied by the work done in each one. Here each cell takes constant work, so both are <code>O(n × W)</code>.</p>
+
+<h3>3. Turn base cases into starting values</h3>
+<p>The recursion returns <code>0</code> when <code>i == n</code>, so the whole row <code>dp[n]</code> must be <code>0</code>. The table was created with zeros, so this is already done.</p>
+<p class="rule">Each base case becomes cells you fill before the main loops.</p>
+
+<h3>4. Copy the formula</h3>
+<p>Replace each call <code>f(a, b)</code> with <code>dp[a][b]</code>. Keep everything else, including the <code>if</code> checks. Without <code>wt[i] &lt;= w</code>, the index <code>w - wt[i]</code> would go negative.</p>
+<pre><code>dp[i][w] = dp[i + 1][w];
+if (wt[i] &lt;= w)
+    dp[i][w] = max(dp[i][w], val[i] + dp[i + 1][w - wt[i]]);</code></pre>
+
+<h3>5. Choose the loop order</h3>
+<p>Look at which cells the formula reads. <code>dp[i]</code> reads from <code>dp[i + 1]</code>, so row <code>i + 1</code> must be ready first. That means <code>i</code> runs from <code>n - 1</code> down to <code>0</code>.</p>
+<p>For <code>w</code>, every value comes from the row below, which is already complete. Either direction works.</p>
+<p class="rule">If the formula reads a larger index, loop downwards. If it reads a smaller index, loop upwards.</p>
+
+<h3>6. Return the starting state</h3>
+<p>The first recursive call was <code>f(0, W)</code>, so the answer is <code>dp[0][W]</code>.</p>
+
+<h2>Before and after</h2>
+<div class="pair">
+  <div>
+    <p>Memoization</p>
+<pre><code>int f(int i, int w) {
+    if (i == n) return 0;
+    if (memo[i][w] != -1)
+        return memo[i][w];
+
+    int best = f(i + 1, w);
+    if (wt[i] &lt;= w)
+        best = max(best,
+            val[i] + f(i + 1, w - wt[i]));
+
+    return memo[i][w] = best;
+}
+
+// f(0, W)</code></pre>
+  </div>
+  <div>
+    <p>Tabulation</p>
+<pre><code>vector&lt;vector&lt;int&gt;&gt; dp(
+    n + 1, vector&lt;int&gt;(W + 1, 0));
+
+for (int i = n - 1; i &gt;= 0; i--) {
+    for (int w = 0; w &lt;= W; w++) {
+        int best = dp[i + 1][w];
+        if (wt[i] &lt;= w)
+            best = max(best,
+                val[i] + dp[i + 1][w - wt[i]]);
+        dp[i][w] = best;
+    }
+}
+// dp[0][W]</code></pre>
+  </div>
+</div>
+
+<h3>The filled table</h3>
+<p>With <code>wt = {1, 3, 4}</code>, <code>val = {15, 20, 30}</code> and <code>W = 4</code>, the rows are filled from the bottom up:</p>
+<div class="scroll">
+<table class="grid">
+  <tr><th>Row</th><th>w = 0</th><th>w = 1</th><th>w = 2</th><th>w = 3</th><th>w = 4</th></tr>
+  <tr><th>i = 0 (filled last)</th><td>0</td><td>15</td><td>15</td><td>20</td><td class="hit">35</td></tr>
+  <tr><th>i = 1</th><td>0</td><td>0</td><td>0</td><td class="hit">20</td><td class="hit">30</td></tr>
+  <tr><th>i = 2</th><td>0</td><td>0</td><td>0</td><td>0</td><td>30</td></tr>
+  <tr><th>i = 3 (base case)</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+</table>
+</div>
+<p>The answer, 35, comes from the two highlighted cells in the row below it. Skipping item 0 gives <code>dp[1][4] = 30</code>. Taking it gives <code>15 + dp[1][3] = 35</code>, which is better.</p>
+
+<h2>Loop order for common patterns</h2>
+<div class="scroll">
+<table>
+  <tr><th>The formula reads</th><th>Loop order</th><th>Seen in</th></tr>
+  <tr><td><code>f(i-1)</code>, <code>f(i-2)</code></td><td><code>i</code> up</td><td>Climbing stairs</td></tr>
+  <tr><td><code>f(i+1)</code>, <code>f(i+2)</code></td><td><code>i</code> down</td><td>House robber, going forward from house 0</td></tr>
+  <tr><td><code>f(i-1, j)</code>, <code>f(i, j-1)</code>, <code>f(i-1, j-1)</code></td><td><code>i</code> up, <code>j</code> up</td><td>LCS and edit distance on prefixes, grid paths</td></tr>
+  <tr><td><code>f(i+1, j)</code>, <code>f(i, j+1)</code>, <code>f(i+1, j+1)</code></td><td><code>i</code> down, <code>j</code> down</td><td>LCS and edit distance on suffixes</td></tr>
+  <tr><td><code>f(i+1, j)</code>, <code>f(i, j-1)</code>, <code>f(i+1, j-1)</code></td><td><code>i</code> down, <code>j</code> up</td><td>Longest palindromic subsequence</td></tr>
+  <tr><td><code>f(i, k)</code> and <code>f(k, j)</code>, with <code>k</code> between <code>i</code> and <code>j</code></td><td>Short ranges first, then longer ones</td><td>Matrix chain multiplication, burst balloons</td></tr>
+</table>
+</div>
+
+<h3>When the two directions differ</h3>
+<p>Decide the direction for each dimension separately. In longest palindromic subsequence, <code>f(i, j)</code> is the answer for the part of the string from <code>i</code> to <code>j</code>. It reads <code>i + 1</code> (larger, so <code>i</code> goes down) and <code>j - 1</code> (smaller, so <code>j</code> goes up).</p>
+<pre><code>vector&lt;vector&lt;int&gt;&gt; dp(n, vector&lt;int&gt;(n, 0));
+
+for (int i = n - 1; i &gt;= 0; i--) {
+    dp[i][i] = 1;                               // base case: one character
+    for (int j = i + 1; j &lt; n; j++) {
+        if (s[i] == s[j])
+            dp[i][j] = 2 + dp[i + 1][j - 1];
+        else
+            dp[i][j] = max(dp[i + 1][j], dp[i][j - 1]);
+    }
+}
+// answer: dp[0][n - 1]</code></pre>
+
+<h2>Common mistakes</h2>
+<ul>
+  <li><strong>Table one row too small.</strong> If the recursion can reach <code>i == n</code>, the table needs <code>n + 1</code> rows.</li>
+  <li><strong>Filling the table with -1.</strong> In memoization, <code>-1</code> means "not computed yet". Tabulation doesn't need that marker. Start with the base case values, or with a very large or very small number when the formula takes a min or max over states that may be impossible.</li>
+  <li><strong>Negative parameters.</strong> If a parameter can be <code>-1</code>, such as "no previous element" in LIS, shift that index by one: store <code>f(i, prev)</code> in <code>dp[i][prev + 1]</code>.</li>
+  <li><strong>Loops overwriting base cases.</strong> Start the main loops after the cells you filled in step 3.</li>
+</ul>
+
+<h2>Quick checklist</h2>
+<ol>
+  <li>Changing parameters → dimensions</li>
+  <li>Range of each parameter → table size</li>
+  <li>Base cases → starting values</li>
+  <li>Recursive calls → table lookups</li>
+  <li>Cells the formula reads → loop order</li>
+  <li>First call → answer cell</li>
+</ol>
+
+<p class="muted">Based on "A Universal Rule to Convert Memoization DP into Tabulation" by <a href="https://medium.com/@vinay1118209">Vinay</a> on Medium (13 December 2025), rewritten with extra examples.</p>
+
+</body>
+</html>
